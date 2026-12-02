@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Spatial Query Engine — Interactive KD-Tree &amp; Grid Explorer</title>
+    <meta
+      name="description"
+      content="Interactive visual explorer comparing KD-Tree, Uniform Grid, and Brute-Force kNN and range queries across real OpenStreetMap POIs."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin="anonymous"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin="anonymous"
+    ></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand-group">
+          <div class="brand-badge">KD</div>
+          <div>
+            <h1 class="brand-title">Spatial Query Engine</h1>
+            <p class="brand-sub" id="dataset-status">Loading 10,000 Greater LA OpenStreetMap POIs…</p>
+          </div>
+        </div>
+        <div class="topbar-controls">
+          <div class="view-tabs" role="tablist" aria-label="Workspace view">
+            <button type="button" class="view-tab is-active" data-view="explorer">Live Map X-Ray</button>
+            <button type="button" class="view-tab" data-view="benchmark">201K-POI Benchmark</button>
+          </div>
+          <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle dark mode">◐ Theme</button>
+          <a
+            class="icon-btn"
+            href="https://github.com/x1sauce/spatial-query-engine"
+            target="_blank"
+            rel="noopener noreferrer"
+          >GitHub ↗</a>
+        </div>
+      </header>
+
+      <!-- Live Interactive Map Explorer -->
+      <main class="workspace" id="explorer-view">
+        <div class="map-stage">
+          <div class="map-floating-presets" id="preset-bar" aria-label="Quick Los Angeles landmarks"></div>
+          <div id="map" role="region" aria-label="Interactive Los Angeles POI spatial index map"></div>
+          <div class="map-legend" id="map-legend">
+            <span class="legend-item"><span class="swatch" style="background:#d9822b"></span>Query pin (click or drag)</span>
+            <span class="legend-item"><span class="swatch" style="background:#256abf"></span>Matched POIs</span>
+            <span class="legend-item" id="legend-overlay"><span class="swatch-box" style="background:rgba(37,106,191,0.22);border:1.5px solid #256abf"></span>KD-Tree split planes</span>
+            <span class="legend-item" id="legend-pruned"><span class="swatch-box" style="background:rgba(130,136,148,0.12);border:1px dashed #828894"></span>Pruned subtrees</span>
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <section class="panel-section">
+            <p class="section-label">
+              <span>01 / Query Setup</span>
+              <span id="query-coords">34.0522, -118.2437</span>
+            </p>
+            <div class="segmented" role="group" aria-label="Query type">
+              <button type="button" class="seg-btn is-active" data-query="knn">k-Nearest (kNN)</button>
+              <button type="button" class="seg-btn" data-query="range">Radius Range</button>
+            </div>
+
+            <div class="control-row" id="knn-control">
+              <div class="control-head">
+                <label for="k-slider">Neighbors (k)</label>
+                <span class="control-value" id="k-value">15</span>
+              </div>
+              <input id="k-slider" type="range" min="1" max="100" step="1" value="15" />
+            </div>
+
+            <div class="control-row" id="range-control" hidden>
+              <div class="control-head">
+                <label for="r-slider">Search Radius (r)</label>
+                <span class="control-value" id="r-value">0.030° (~3.3 km)</span>
+              </div>
+              <input id="r-slider" type="range" min="0.005" max="0.15" step="0.005" value="0.03" />
+            </div>
+
+            <div class="control-row">
+              <div class="control-head">
+                <span>X-Ray Overlay</span>
+                <span class="control-value" id="overlay-label">KD-Tree</span>
+              </div>
+              <div class="segmented tri" role="group" aria-label="Index visualization overlay">
+                <button type="button" class="seg-btn is-active" data-overlay="kd">KD-Tree</button>
+                <button type="button" class="seg-btn" data-overlay="grid">Grid</button>
+                <button type="button" class="seg-btn" data-overlay="brute">Brute</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-head">
+                <span>Grid Cell Size</span>
+                <span class="control-value" id="cell-size-label">0.02° (~2.2 km)</span>
+              </div>
+              <div class="cell-pills" id="cell-pills">
+                <button type="button" class="cell-pill" data-cell="0.01">0.01°</button>
+                <button type="button" class="cell-pill is-active" data-cell="0.02">0.02°</button>
+                <button type="button" class="cell-pill" data-cell="0.05">0.05°</button>
+                <button type="button" class="cell-pill" data-cell="0.1">0.10°</button>
+                <button type="button" class="cell-pill" data-cell="0.2">0.20°</button>
+              </div>
+            </div>
+
+            <div class="toggles-row">
+              <label><input type="checkbox" id="toggle-pois" checked /> Background POIs</label>
+              <label><input type="checkbox" id="toggle-pruned" checked /> Pruned regions</label>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <p class="section-label">
+              <span>02 / Live Search Telemetry</span>
+              <span id="match-count">0 matches</span>
+            </p>
+            <div class="telemetry-stack" id="telemetry-stack"></div>
+            <div class="verified-badge" id="verified-badge">
+              <span>✓ Exact match across all 3 engines</span>
+              <span id="best-pruning"></span>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <p class="section-label">
+              <span>03 / Matched POIs</span>
+              <span>Click to locate</span>
+            </p>
+            <div class="results-list" id="results-list"></div>
+          </section>
+        </aside>
+      </main>
+
+      <!-- Full 201,623-POI Python Benchmark View -->
+      <section class="benchmark-view is-hidden" id="benchmark-view">
+        <div class="bench-header">
+          <div>
+            <h2>Python Scaling Benchmark (201,623 Southern California POIs)</h2>
+            <p>
+              Empirical average latency per query across N = 1,000 → 201,623 OpenStreetMap POIs
+              comparing linear scan, balanced 2D KD-Tree, and uniform Grid indexes.
+            </p>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Full Dataset</div>
+            <div class="kpi-val">201,623</div>
+            <div class="kpi-note">Cleaned OSM POIs within 500 km</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">KD-Tree 1-NN (201.6K)</div>
+            <div class="kpi-val" style="color:var(--accent)">0.048 ms</div>
+            <div class="kpi-note">vs. 946.4 ms linear scan</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Grid 10-NN (0.01° cell)</div>
+            <div class="kpi-val" style="color:var(--green)">0.084 ms</div>
+            <div class="kpi-note">Beats KD-Tree at large k / r</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Correctness</div>
+            <div class="kpi-val">100%</div>
+            <div class="kpi-note">Exact agreement verified by pytest</div>
+          </div>
+        </div>
+
+        <div class="bench-controls">
+          <div class="segmented" style="width:240px;margin:0">
+            <button type="button" class="seg-btn is-active" data-bench-query="knn">kNN Queries</button>
+            <button type="button" class="seg-btn" data-bench-query="range">Range Queries</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" id="bench-param-pills"></div>
+        </div>
+
+        <div class="bench-charts">
+          <article class="chart-card">
+            <h3 id="scaling-chart-title">Query latency vs. dataset size</h3>
+            <p class="chart-sub">Average ms per query (log scale, lower is better)</p>
+            <svg class="chart-svg" id="scaling-svg" viewBox="0 0 560 300"></svg>
+          </article>
+          <article class="chart-card">
+            <h3 id="grid-chart-title">Grid cell size tradeoff (N = 201,623)</h3>
+            <p class="chart-sub">Average ms per query across cell sizes vs. KD-Tree</p>
+            <svg class="chart-svg" id="grid-svg" viewBox="0 0 440 300"></svg>
+          </article>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>
